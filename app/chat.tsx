@@ -28,13 +28,18 @@ const SOCKET_URL =
     : "http://192.168.1.37:3001";
 
 export default function Chat() {
-  const { username } = useLocalSearchParams();
+  const { username, roomName } = useLocalSearchParams();
   const insets = useSafeAreaInsets();
 
   const [message, setMessage] = useState("");
   const [messages, setMessages] = useState<any[]>([]);
   const [isKeyboardVisible, setKeyboardVisible] = useState(false);
-  const [currentRoom, setCurrentRoom] = useState("nearby");
+
+  // DYNAMIC ROOM STATE
+  const [currentRoom, setCurrentRoom] = useState(
+    (roomName as string) || "nearby",
+  );
+
   const [discoveredRooms, setDiscoveredRooms] = useState<string[]>([]);
   const [newRoomNotify, setNewRoomNotify] = useState<string | null>(null);
   const [showMenu, setShowMenu] = useState(false);
@@ -91,7 +96,12 @@ export default function Chat() {
     });
 
     socketRef.current.on("connect", () => {
-      console.log("[SOCKET] Connected! ID:", socketRef.current.id);
+      console.log(
+        "[SOCKET] Connected! ID:",
+        socketRef.current.id,
+        "Joined:",
+        currentRoom,
+      );
       socketRef.current.emit("join_room", currentRoom);
     });
 
@@ -166,7 +176,11 @@ export default function Chat() {
       "Are you sure you want to leave this chat room?",
       [
         { text: "Cancel", style: "cancel" },
-        { text: "Leave", style: "destructive", onPress: () => router.back() },
+        {
+          text: "Leave",
+          style: "destructive",
+          onPress: () => router.replace("/"),
+        },
       ],
     );
   };
@@ -180,7 +194,7 @@ export default function Chat() {
       text: message,
     };
 
-    console.log("[SOCKET] Sending message:", data);
+    console.log("[SOCKET] Sending message into:", currentRoom, data);
     socketRef.current.emit("send_message", data);
     setMessage("");
   };
@@ -291,7 +305,10 @@ export default function Chat() {
               style={styles.menuItem}
               onPress={() => {
                 setShowMenu(false);
-                router.push("/room-details");
+                router.push({
+                  pathname: "/room-details",
+                  params: { roomName: currentRoom },
+                });
               }}
             >
               <Ionicons

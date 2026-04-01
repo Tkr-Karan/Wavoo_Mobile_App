@@ -38,11 +38,18 @@ export default function RoomDetails() {
     popularity: "High",
   });
 
+  const handleJoin = () => {
+    router.push({
+      pathname: "/chat",
+      params: { roomName: roomName as string },
+    });
+  };
+
   return (
     <View style={styles.container}>
       <StatusBar style="light" />
       <LinearGradient
-        colors={["#000000", "#1A1A1A"]}
+        colors={["#000000", "#0B1120"]}
         style={StyleSheet.absoluteFill}
       />
 
@@ -121,6 +128,10 @@ export default function RoomDetails() {
             <Text style={styles.ruleText}>Keep it fun and casual</Text>
           </View>
         </View>
+
+        <TouchableOpacity style={styles.joinActionBtn} onPress={handleJoin}>
+          <Text style={styles.joinActionText}>JOIN THE WAVE 🌊</Text>
+        </TouchableOpacity>
 
         <TouchableOpacity style={styles.reportBtn}>
           <Text style={styles.reportBtnText}>Report Room Issues</Text>
@@ -260,6 +271,23 @@ const styles = StyleSheet.create({
   ruleText: {
     color: "#CCC",
     fontSize: 14,
+  },
+  joinActionBtn: {
+    marginTop: 10,
+    marginBottom: 20,
+    borderRadius: 20,
+    padding: 18,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: "rgba(0, 251, 255, 0.5)",
+    backgroundColor: "rgba(0, 251, 255, 0.05)",
+  },
+  joinActionText: {
+    color: "#00FBFF",
+    fontSize: 16,
+    fontWeight: "900",
+    letterSpacing: 1,
   },
   reportBtn: {
     marginTop: 20,
