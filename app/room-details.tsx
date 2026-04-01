@@ -274,7 +274,6 @@ const styles = StyleSheet.create({
   },
   joinActionBtn: {
     marginTop: 10,
-    marginBottom: 20,
     borderRadius: 20,
     padding: 18,
     alignItems: "center",
