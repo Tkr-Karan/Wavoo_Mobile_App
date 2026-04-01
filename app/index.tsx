@@ -357,7 +357,7 @@ export default function Home() {
         </TouchableOpacity>
 
         <View style={styles.footer}>
-          <Ionicons name="shield-checkmark" size={16} color="#999" />
+          <Ionicons name="shield-checkmark" size={16} color="#45df788c" />
           <Text style={styles.footerText}>Secure & Anonymous</Text>
         </View>
       </SafeAreaView>

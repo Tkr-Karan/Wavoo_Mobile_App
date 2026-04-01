@@ -4,9 +4,11 @@ import { StatusBar } from "expo-status-bar";
 import { useEffect, useRef, useState } from "react";
 import {
   Alert,
+  Animated,
   FlatList,
   Keyboard,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   StyleSheet,
   Text,
@@ -22,8 +24,8 @@ import io from "socket.io-client";
 
 const SOCKET_URL =
   Platform.OS === "android"
-    ? "http://192.168.1.159:3001"
-    : "http://192.168.1.159:3001";
+    ? "http://192.168.1.37:3001"
+    : "http://192.168.1.37:3001";
 
 export default function Chat() {
   const { username } = useLocalSearchParams();
@@ -32,8 +34,40 @@ export default function Chat() {
   const [message, setMessage] = useState("");
   const [messages, setMessages] = useState<any[]>([]);
   const [isKeyboardVisible, setKeyboardVisible] = useState(false);
+  const [currentRoom, setCurrentRoom] = useState("nearby");
+  const [discoveredRooms, setDiscoveredRooms] = useState<string[]>([]);
+  const [newRoomNotify, setNewRoomNotify] = useState<string | null>(null);
+  const [showMenu, setShowMenu] = useState(false);
+
   const socketRef = useRef<any>(null);
   const flatListRef = useRef<FlatList>(null);
+  const toastAnim = useRef(new Animated.Value(-100)).current;
+
+  // Handle Toast Animation
+  useEffect(() => {
+    if (newRoomNotify) {
+      Animated.spring(toastAnim, {
+        toValue: insets.top + 10,
+        useNativeDriver: true,
+        tension: 50,
+        friction: 7,
+      }).start();
+
+      // Auto hide after 8 seconds
+      const timer = setTimeout(() => {
+        hideToast();
+      }, 8000);
+      return () => clearTimeout(timer);
+    }
+  }, [newRoomNotify]);
+
+  const hideToast = () => {
+    Animated.timing(toastAnim, {
+      toValue: -100,
+      duration: 300,
+      useNativeDriver: true,
+    }).start(() => setNewRoomNotify(null));
+  };
 
   useEffect(() => {
     const showSubscription = Keyboard.addListener("keyboardDidShow", () => {
@@ -53,19 +87,37 @@ export default function Chat() {
     console.log("[SOCKET] Attempting to connect to:", SOCKET_URL);
     // Initialize socket
     socketRef.current = io(SOCKET_URL, {
-      transports: ["websocket"], // Try websocket only for more stability
+      transports: ["websocket", "polling"],
     });
 
     socketRef.current.on("connect", () => {
       console.log("[SOCKET] Connected! ID:", socketRef.current.id);
-      // Join the nearby room
-      socketRef.current.emit("join_room", "nearby");
-      console.log("[SOCKET] Emitted join_room: nearby");
+      socketRef.current.emit("join_room", currentRoom);
     });
 
     socketRef.current.on("connect_error", (err: any) => {
       console.error("[SOCKET] Connection error:", err.message);
     });
+
+    // Listen for room discovery
+    socketRef.current.on("room_discovery", (rooms: string[]) => {
+      console.log("[SOCKET] Rooms discovered:", rooms);
+      setDiscoveredRooms(rooms);
+
+      // If a new room is found that we aren't in, notify user
+      const otherRooms = rooms.filter((r) => r !== currentRoom);
+      if (otherRooms.length > 0) {
+        const newestRoom = otherRooms[otherRooms.length - 1];
+        setNewRoomNotify(newestRoom);
+      }
+    });
+
+    // Mock Room Discovery for Demo (if no rooms received from server in 5s)
+    const mockTimer = setTimeout(() => {
+      if (discoveredRooms.length <= 1 && currentRoom === "nearby") {
+        setNewRoomNotify("Tech Hub 💻");
+      }
+    }, 5000);
 
     // Listen for messages
     socketRef.current.on("receive_message", (data: any) => {
@@ -91,10 +143,16 @@ export default function Chat() {
     return () => {
       socketRef.current.disconnect();
     };
-  }, [username]);
+  }, [username, currentRoom]);
+
+  const joinNewRoom = (roomName: string) => {
+    hideToast();
+    setMessages([]); // Clear chat for new room
+    setCurrentRoom(roomName);
+    Alert.alert("Joined Room", `You have joined "${roomName}"`);
+  };
 
   useEffect(() => {
-    console.log("[STATE] Messages updated:", messages);
     if (messages.length > 0) {
       setTimeout(() => {
         flatListRef.current?.scrollToEnd({ animated: true });
@@ -117,12 +175,11 @@ export default function Chat() {
     if (!message.trim()) return;
 
     const data = {
-      room: "nearby",
+      room: currentRoom,
       username: username,
       text: message,
     };
 
-    // Emit message to server
     console.log("[SOCKET] Sending message:", data);
     socketRef.current.emit("send_message", data);
     setMessage("");
@@ -165,7 +222,7 @@ export default function Chat() {
           minute: "2-digit",
         }),
       );
-    }, 60000); // Update every minute
+    }, 60000);
 
     return () => clearInterval(clockInterval);
   }, []);
@@ -173,6 +230,96 @@ export default function Chat() {
   return (
     <View style={styles.container}>
       <StatusBar style="dark" />
+
+      {/* MORE MENU MODAL */}
+      <Modal
+        visible={showMenu}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setShowMenu(false)}
+      >
+        <TouchableOpacity
+          style={styles.modalOverlay}
+          activeOpacity={1}
+          onPress={() => setShowMenu(false)}
+        >
+          <View style={[styles.menuContent, { top: insets.top + 60 }]}>
+            <TouchableOpacity
+              style={styles.menuItem}
+              onPress={() => {
+                setShowMenu(false);
+                router.push("/pricing");
+              }}
+            >
+              <Ionicons name="card-outline" size={20} color="#000" />
+              <Text style={styles.menuItemText}>Subscription Plans</Text>
+            </TouchableOpacity>
+
+            <View style={styles.menuDivider} />
+
+            <TouchableOpacity
+              style={styles.menuItem}
+              onPress={() => {
+                setShowMenu(false);
+                router.push("/feedback");
+              }}
+            >
+              <Ionicons
+                name="chatbubble-ellipses-outline"
+                size={20}
+                color="#000"
+              />
+              <Text style={styles.menuItemText}>Feedback</Text>
+            </TouchableOpacity>
+
+            <View style={styles.menuDivider} />
+
+            <TouchableOpacity
+              style={styles.menuItem}
+              onPress={() => {
+                setShowMenu(false);
+                router.push("/room-details");
+              }}
+            >
+              <Ionicons
+                name="information-circle-outline"
+                size={20}
+                color="#000"
+              />
+              <Text style={styles.menuItemText}>Room Details</Text>
+            </TouchableOpacity>
+          </View>
+        </TouchableOpacity>
+      </Modal>
+
+      {/* DISCOVERY TOAST */}
+      <Animated.View
+        style={[
+          styles.toastContainer,
+          { transform: [{ translateY: toastAnim }] },
+        ]}
+      >
+        <View style={styles.toastContent}>
+          <View style={styles.toastIcon}>
+            <Ionicons name="location" size={20} color="#FFF" />
+          </View>
+          <View style={styles.toastTextContainer}>
+            <Text style={styles.toastTitle}>Nearby Room Active!</Text>
+            <Text style={styles.toastSub}>
+              {newRoomNotify} is buzzing nearby
+            </Text>
+          </View>
+          <TouchableOpacity
+            style={styles.toastJoinBtn}
+            onPress={() => joinNewRoom(newRoomNotify!)}
+          >
+            <Text style={styles.toastJoinText}>Join</Text>
+          </TouchableOpacity>
+          <TouchableOpacity onPress={hideToast} style={styles.toastClose}>
+            <Ionicons name="close" size={20} color="#999" />
+          </TouchableOpacity>
+        </View>
+      </Animated.View>
 
       {/* HEADER */}
       <SafeAreaView edges={["top"]} style={styles.headerContainer}>
@@ -188,10 +335,15 @@ export default function Chat() {
             </View>
             <View>
               <Text style={styles.headerUsername}>{username || "User"}</Text>
-              <Text style={styles.onlineStatus}>Online • {currentTime}</Text>
+              <Text style={styles.onlineStatus}>
+                #{currentRoom} • {currentTime}
+              </Text>
             </View>
           </View>
-          <TouchableOpacity style={styles.menuButton}>
+          <TouchableOpacity
+            style={styles.menuButton}
+            onPress={() => setShowMenu(true)}
+          >
             <Ionicons name="ellipsis-vertical" size={24} color="#000" />
           </TouchableOpacity>
         </View>
@@ -249,9 +401,100 @@ export default function Chat() {
 }
 
 const styles = StyleSheet.create({
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.1)",
+  },
+  menuContent: {
+    position: "absolute",
+    right: 16,
+    width: 220,
+    backgroundColor: "#FFF",
+    borderRadius: 20,
+    padding: 8,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.1,
+    shadowRadius: 20,
+    elevation: 20,
+    borderWidth: 1,
+    borderColor: "#F0F0F0",
+  },
+  menuItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    padding: 12,
+    gap: 12,
+  },
+  menuItemText: {
+    fontSize: 15,
+    fontWeight: "600",
+    color: "#333",
+  },
+  menuDivider: {
+    height: 1,
+    backgroundColor: "#F0F0F0",
+    marginHorizontal: 12,
+  },
   container: {
     flex: 1,
     backgroundColor: "#F2F4F7",
+  },
+  toastContainer: {
+    position: "absolute",
+    left: 16,
+    right: 16,
+    zIndex: 1000,
+    elevation: 10,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.15,
+    shadowRadius: 12,
+  },
+  toastContent: {
+    backgroundColor: "#FFF",
+    borderRadius: 16,
+    padding: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    borderWidth: 1,
+    borderColor: "#EAEAEA",
+  },
+  toastIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: "#5856D6",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  toastTextContainer: {
+    flex: 1,
+    marginLeft: 12,
+  },
+  toastTitle: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: "#000",
+  },
+  toastSub: {
+    fontSize: 12,
+    color: "#666",
+  },
+  toastJoinBtn: {
+    backgroundColor: "#000",
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 20,
+    marginRight: 8,
+  },
+  toastJoinText: {
+    color: "#FFF",
+    fontSize: 12,
+    fontWeight: "600",
+  },
+  toastClose: {
+    padding: 4,
   },
   headerContainer: {
     backgroundColor: "#FFF",
