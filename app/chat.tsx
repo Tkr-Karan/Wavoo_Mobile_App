@@ -278,6 +278,19 @@ export default function Chat() {
               style={styles.menuItem}
               onPress={() => {
                 setShowMenu(false);
+                router.push("/nearby");
+              }}
+            >
+              <Ionicons name="navigate-outline" size={20} color="#000" />
+              <Text style={styles.menuItemText}>Explore Nearby</Text>
+            </TouchableOpacity>
+
+            <View style={styles.menuDivider} />
+
+            <TouchableOpacity
+              style={styles.menuItem}
+              onPress={() => {
+                setShowMenu(false);
                 router.push("/room-details");
               }}
             >
